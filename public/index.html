@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>JobTread Mastermind</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-alt: #1f232c;
+    --border: #2a2f3a;
+    --text: #e8eaed;
+    --text-dim: #9aa0ac;
+    --accent: #4f8cff;
+    --accent-dim: #2c4a8c;
+    --error: #ff6b6b;
+    --pill: #2c3340;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  .logo {
+    font-weight: 700;
+    font-size: 1.1rem;
+    letter-spacing: 0.02em;
+  }
+  .logo span { color: var(--accent); }
+  .subtitle {
+    color: var(--text-dim);
+    font-size: 0.85rem;
+  }
+  main {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-width: 860px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  .empty-state {
+    margin: auto;
+    text-align: center;
+    color: var(--text-dim);
+    max-width: 420px;
+  }
+  .empty-state h2 { color: var(--text); margin-bottom: 0.5rem; }
+  .bubble {
+    padding: 0.7rem 1rem;
+    border-radius: 12px;
+    max-width: 75%;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+  .bubble.user {
+    align-self: flex-end;
+    background: var(--accent-dim);
+    color: #fff;
+    border-bottom-right-radius: 2px;
+  }
+  .bubble.assistant {
+    align-self: flex-start;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 2px;
+  }
+  .bubble.error {
+    align-self: flex-start;
+    background: rgba(255, 107, 107, 0.1);
+    border: 1px solid var(--error);
+    color: var(--error);
+  }
+  .pill {
+    align-self: flex-start;
+    background: var(--pill);
+    color: var(--text-dim);
+    border-radius: 999px;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.78rem;
+    border: 1px solid var(--border);
+  }
+  form {
+    display: flex;
+    gap: 0.6rem;
+    padding: 1rem 1.5rem 1.5rem;
+    max-width: 860px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  textarea {
+    flex: 1;
+    resize: none;
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.7rem 0.9rem;
+    font-family: inherit;
+    font-size: 0.95rem;
+    height: 52px;
+  }
+  textarea:focus { outline: none; border-color: var(--accent); }
+  button {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 0 1.3rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button:not(:disabled):hover { background: #3f78e0; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">JobTread <span>Mastermind</span></div>
+  <div class="subtitle">AI account manager — creates specialist subagents on demand</div>
+</header>
+
+<main id="chat-log">
+  <div class="empty-state" id="empty-state">
+    <h2>What do you need done?</h2>
+    <p>Ask the Mastermind to look something up, run an estimate, or manage your JobTread catalog. If it decides a task will come up repeatedly, it'll create a specialist subagent for it.</p>
+  </div>
+</main>
+
+<form id="chat-form">
+  <textarea id="chat-input" placeholder="Message the Mastermind…" autocomplete="off"></textarea>
+  <button id="send-btn" type="submit">Send</button>
+</form>
+
+<script>
+  const log = document.getElementById('chat-log');
+  const emptyState = document.getElementById('empty-state');
+  const form = document.getElementById('chat-form');
+  const input = document.getElementById('chat-input');
+  const sendBtn = document.getElementById('send-btn');
+
+  let history = [];
+
+  function scrollToBottom() {
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function addBubble(role, text) {
+    emptyState.remove();
+    const div = document.createElement('div');
+    div.className = 'bubble ' + role;
+    div.textContent = text;
+    log.appendChild(div);
+    scrollToBottom();
+    return div;
+  }
+
+  function addPill(text) {
+    const div = document.createElement('div');
+    div.className = 'pill';
+    div.textContent = text;
+    log.appendChild(div);
+    scrollToBottom();
+  }
+
+  function renderTrace(trace) {
+    for (const event of trace || []) {
+      if (event.type === 'subagent_created') {
+        addPill('🛠 Created subagent: ' + event.name);
+      } else if (event.type === 'delegation') {
+        addPill('→ Delegated to ' + event.subagent);
+      }
+    }
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+
+    addBubble('user', text);
+    history.push({ role: 'user', content: text });
+    input.value = '';
+    input.style.height = '52px';
+    sendBtn.disabled = true;
+    input.disabled = true;
+
+    try {
+      const res = await fetch('/api/agent/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: history }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        addBubble('error', data.error || 'Something went wrong.');
+      } else {
+        renderTrace(data.trace);
+        addBubble('assistant', data.reply);
+        history.push({ role: 'assistant', content: data.reply });
+      }
+    } catch (err) {
+      addBubble('error', 'Network error: ' + err.message);
+    } finally {
+      sendBtn.disabled = false;
+      input.disabled = false;
+      input.focus();
+    }
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  input.addEventListener('input', () => {
+    input.style.height = '52px';
+    input.style.height = Math.min(input.scrollHeight, 200) + 'px';
+  });
+</script>
+
+</body>
+</html>
